@@ -287,3 +287,18 @@
 /* STREAM-LIVE-01: Plan and Na żywo sit together beside the title. */
 .headerLinks { display: flex; align-items: center; margin-right: auto; }
 .headerLinks .planLink { margin: 0; }
+
+/* ARCHIVE-01: collapsed-by-default archive below the active list. */
+.archive { margin-top: var(--sz-space-4); }
+.archiveToggle {
+  appearance: none; display: flex; align-items: center; gap: 8px; width: 100%;
+  min-height: var(--sz-touch-target); padding: 0; border: 0;
+  border-top: 1px solid var(--sz-color-divider); background: none; cursor: pointer;
+  font: inherit; font-size: 14px; font-weight: 600; color: var(--sz-color-text-secondary); text-align: left;
+}
+.archiveToggle:hover { color: var(--sz-color-text-primary); }
+.archiveToggle:focus-visible { outline: 2px solid var(--sz-color-action); outline-offset: -2px; }
+.archiveChevron { display: inline-block; width: 12px; font-size: 18px; line-height: 1; transition: transform 160ms ease; }
+.archiveChevron[data-open='true'] { transform: rotate(90deg); }
+.archiveCount { font-weight: 400; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .archiveChevron { transition: none; } }
