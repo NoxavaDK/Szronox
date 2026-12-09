@@ -10,6 +10,7 @@ import type { DraftStore } from '../drafts/store.js';
 import type { SyncQueue } from '../drafts/queue.js';
 import type { AttachmentRecovery } from '../data/attachment-recovery.js';
 import { reelLabel } from '../data/reel-label.js';
+import { isArchivedReel } from '../data/reel-archive.js';
 import { streamDeleteConfirmBody } from '../data/streams.js';
 import { MonitorApiClient, warsawToday } from '../data/monitor.js';
 import { detailPrimaryAction, isReadOnlyReel } from '../data/detail-actions.js';
@@ -392,6 +393,7 @@ export function App({ auth, api, store, queue, attachments }: { auth: BrowserSes
       feedCoverDone: reel.feedCoverDone,
       planLabel: planLabel(planOf(reel), today),
       format: reel.format,
+      archived: isArchivedReel(reel),
     };
   };
 
