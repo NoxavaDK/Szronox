@@ -22,7 +22,8 @@ import type { FastifyRequest } from 'fastify';
 import { unauthenticated } from '../core/errors.js';
 import type { Queryable } from '../db/client.js';
 
-export type AccessKeyScope = 'live_feed' | 'monitor_collect';
+export const ACCESS_KEY_SCOPES = ['live_feed', 'monitor_collect', 'plan'] as const;
+export type AccessKeyScope = (typeof ACCESS_KEY_SCOPES)[number];
 
 export interface DeviceKey {
   id: string;

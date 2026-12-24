@@ -918,3 +918,20 @@ export interface LiveStreamPositionResponse {
   /** Present when the plan's version differs from the one reported: its broadcast content to merge. */
   plan?: LiveStreamPlan;
 }
+
+/**
+ * PLAN-KEY-01: the publication plan as seen by a `plan` access key. No script, notes, hooks or files.
+ * GET /plan/entries answers `{ items: PlanEntry[] }`; POST and PATCH answer the entry.
+ */
+export interface PlanEntry {
+  id: Id;
+  /** The typed title, possibly ''. */
+  title: string;
+  /** What to call it when the title is empty (hook, headline or captured text, at most 160 characters). */
+  label: string | null;
+  format: ReelFormat;
+  status: ReelStatus;
+  plannedPublicationDate: string | null;
+  plannedPublicationSlot: PublicationSlot | null;
+  version: number;
+}
