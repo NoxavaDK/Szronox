@@ -433,6 +433,8 @@ export interface ReelListItemView {
    * compiles and renders exactly as before — the marker only appears once it is supplied.
    */
   format?: ReelFormat;
+  /** ARCHIVE-01: shown in the collapsed `Archiwum` section instead of the main list. Absent means active. */
+  archived?: boolean;
 }
 
 // ---------------------------------------------------------------------------

@@ -4,6 +4,7 @@
  *
  *   node apps/api/dist/runtime/access-key-cli.js create "StreamControl — PC"
  *   node apps/api/dist/runtime/access-key-cli.js create "Monitor — PC" --scope monitor_collect
+ *   node apps/api/dist/runtime/access-key-cli.js create "Varian" --scope plan
  *   node apps/api/dist/runtime/access-key-cli.js list
  *   node apps/api/dist/runtime/access-key-cli.js revoke <id>
  *
@@ -12,18 +13,19 @@
  */
 
 import { AccessKeyInputError, createAccessKey, listAccessKeys, revokeAccessKey } from '../live/key-admin.js';
+import { ACCESS_KEY_SCOPES, type AccessKeyScope } from '../live/keys.js';
 import type { Queryable } from '../db/client.js';
 import { openDatabase, RuntimeConfigError, type DatabaseEnv } from './database.js';
 
 export async function runAccessKeyCommand(db: Queryable, argv: readonly string[]): Promise<string> {
   const [command, argument, ...rest] = argv;
   if (command === 'create' && argument !== undefined) {
-    let scope: 'live_feed' | 'monitor_collect' = 'live_feed';
+    let scope: AccessKeyScope = 'live_feed';
     if (rest.length > 0) {
-      if (rest.length !== 2 || rest[0] !== '--scope' || !['live_feed', 'monitor_collect'].includes(rest[1])) {
-        throw new AccessKeyInputError('usage: create "<label>" [--scope live_feed|monitor_collect] | list | revoke <id>');
+      if (rest.length !== 2 || rest[0] !== '--scope' || !(ACCESS_KEY_SCOPES as readonly string[]).includes(rest[1])) {
+        throw new AccessKeyInputError('usage: create "<label>" [--scope live_feed|monitor_collect|plan] | list | revoke <id>');
       }
-      scope = rest[1] as typeof scope;
+      scope = rest[1] as AccessKeyScope;
     }
     const { id, secret } = await createAccessKey(db, argument, scope);
     return `created ${scope} key ${id} (${argument.trim()})\nsecret (shown once, store it now): ${secret}`;
@@ -38,7 +40,7 @@ export async function runAccessKeyCommand(db: Queryable, argv: readonly string[]
     return keys.map((key) => `${key.id}  ${key.scope}  ${key.revokedAt ? `revoked ${key.revokedAt}` : 'active'}  `
       + `last used ${key.lastUsedAt ?? 'never'}  ${key.label}`).join('\n');
   }
-  throw new AccessKeyInputError('usage: create "<label>" [--scope live_feed|monitor_collect] | list | revoke <id>');
+  throw new AccessKeyInputError('usage: create "<label>" [--scope live_feed|monitor_collect|plan] | list | revoke <id>');
 }
 
 if (process.argv[1] !== undefined && import.meta.url === new URL(`file://${process.argv[1]}`).href) {

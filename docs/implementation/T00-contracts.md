@@ -554,3 +554,15 @@ Authority: `docs/implementation/MONITOR-01-proposal.md` (approved as proposed: b
 **Highlights.** A topic has `mainHighlights` and each extra link `highlights`: ≤ 5 passages of ≤ 300 characters, whitespace collapsed, blanks dropped; topics saved before this read as empty lists. StreamControl's presentation window marks them (CSS Custom Highlight API, page markup untouched) and, without a saved view, scrolls to the first; passages not found are reported as a warning.
 
 **Screen.** A report older than 15 s reads as "the streaming PC is not reporting". A topic the connected PC does not hold (added after its import) cannot be switched to and says to download the stream again in StreamControl. Switching on the PC itself is unchanged and is reported back the same way.
+
+## PLAN-KEY-01 — the publication plan for Kuba's assistant (proposed, not deployed)
+
+Migration `0022_plan_key.sql` adds the access-key scope `plan` under the STREAM-LIVE-01 device-principal rules (operator command mints and revokes, digest only, Bearer only, refused with a cookie or an `Origin`, rate limit per key). The key is accepted only on the routes below; no other route accepts it and no other key or session opens them. It resolves to no `VerifiedActor`; writes are recorded as NOXAVA, whose assistant holds the key, through `CoreRepository`, so versions, idempotency, the cover gate and idea promotion are the app's own.
+
+| Route | Contract |
+| --- | --- |
+| GET /plan/entries | `{ items: PlanEntry[] }`: open entries, plus dated ones published in the last 30 days. Undated entries from before the ARCHIVE-01 cutoff are left out. |
+| POST /plan/entries | `{ operationId, reelId, title, format? }`. 201 `PlanEntry`. Never starts an AI run. |
+| PATCH /plan/entries/:id | `{ operationId, expectedVersion, changes }`; only `title`, `status`, `plannedPublicationDate`, `plannedPublicationSlot`. |
+
+No route returns a script, notes, hooks or files (`label` alone may show the chosen hook, headline or captured text of an untitled entry, at most 160 characters), and none deletes.

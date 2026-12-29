@@ -28,9 +28,29 @@ export function ReelListScreen(props: ReelListScreenProps & { onOpenMonitoring?:
   const [revealedId, setRevealedId] = useState<string | null>(null);
   const normalizedQuery = query.trim().toLocaleLowerCase('pl-PL');
   const visibleItems = items.filter((item) => item.title.toLocaleLowerCase('pl-PL').includes(normalizedQuery));
+  // ARCHIVE-01: archived Reels sit in a collapsed `Archiwum` section below the active list.
+  // A search opens it, so a match is never hidden behind the collapsed header.
+  const activeItems = visibleItems.filter((item) => !item.archived);
+  const archivedItems = visibleItems.filter((item) => item.archived);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const archiveExpanded = archiveOpen || normalizedQuery.length > 0;
   const openItem = quickActions && quickActions.openReelId !== null
     ? items.find((item) => item.id === quickActions.openReelId) ?? null
     : null;
+
+  const renderRow = (item: ReelListItemView) => (
+    <ReelRow
+      key={item.id}
+      item={item}
+      selected={item.id === selectedReelId}
+      showFeedCover={showFeedCover}
+      showStatus={selectedStatus === 'all'}
+      onOpen={() => onOpenReel(item.id)}
+      quickActions={quickActions}
+      revealed={revealedId === item.id}
+      onRevealChange={setRevealedId}
+    />
+  );
 
   return (
     <div className={styles.screen} data-embedded={props.embedded ? 'true' : undefined}>
@@ -80,21 +100,33 @@ export function ReelListScreen(props: ReelListScreenProps & { onOpenMonitoring?:
           <StatusBanner tone="empty" message={items.length ? 'Brak wyników wyszukiwania' : 'Brak rolek w tym widoku'} />
         </div>
       ) : (
-        <ul className={styles.list} style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-          {visibleItems.map((item) => (
-            <ReelRow
-              key={item.id}
-              item={item}
-              selected={item.id === selectedReelId}
-              showFeedCover={showFeedCover}
-              showStatus={selectedStatus === 'all'}
-              onOpen={() => onOpenReel(item.id)}
-              quickActions={quickActions}
-              revealed={revealedId === item.id}
-              onRevealChange={setRevealedId}
-            />
-          ))}
-        </ul>
+        <>
+          {activeItems.length > 0 ? (
+            <ul className={styles.list} style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+              {activeItems.map(renderRow)}
+            </ul>
+          ) : null}
+          {archivedItems.length > 0 ? (
+            <section className={styles.archive} aria-label="Archiwum">
+              <button
+                type="button"
+                className={styles.archiveToggle}
+                aria-expanded={archiveExpanded}
+                aria-controls="reel-archive-list"
+                onClick={() => setArchiveOpen((open) => !open)}
+              >
+                <span className={styles.archiveChevron} data-open={archiveExpanded ? 'true' : undefined} aria-hidden>›</span>
+                <span>Archiwum</span>
+                <span className={styles.archiveCount}>{archivedItems.length}</span>
+              </button>
+              {archiveExpanded ? (
+                <ul id="reel-archive-list" className={styles.list} style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+                  {archivedItems.map(renderRow)}
+                </ul>
+              ) : null}
+            </section>
+          ) : null}
+        </>
       )}
 
       <FloatingAddButton onClick={onAddNew} label="Nowy pomysł" />
