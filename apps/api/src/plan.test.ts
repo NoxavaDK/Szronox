@@ -26,7 +26,9 @@ const films: KdriveClient = {
   listChildren: async (parent) => (parent === '7' ? [
     { id: '71', name: '2026-12-31 Film o AI', parentId: '7', type: 'dir', status: 'ok' },
     { id: '72', name: '2026-12-31 W koszu', parentId: '7', type: 'dir', status: 'trashed' },
-  ] : []),
+    { id: '73', name: '2026-12-31 Film o AI, wersja 2', parentId: '7', type: 'dir', status: 'ok' },
+    { id: '8', name: '2026', parentId: '7', type: 'dir', status: 'ok' },
+  ] : parent === '8' ? [{ id: '81', name: 'Stary układ', parentId: '8', type: 'dir', status: 'ok' }] : []),
 };
 
 async function fixture(kdrive = true) {
@@ -187,6 +189,13 @@ test('a film folder is linked to its entry by name', async () => {
     const seen = (await f.asSzron('GET', `/api/v1/reels/${added.id}`)).json();
     assert.deepEqual(seen.kdriveFolder, { driveId: '100', folderId: '71' });
     assert.equal(seen.version, added.version + 1);
+
+    // A newer version of the film replaces its folder; the same one again changes nothing.
+    assert.equal((await link('2026-12-31 Film o AI', seen.version)).json().version, seen.version);
+    assert.equal((await link('2026-12-31 Film o AI, wersja 2', seen.version)).json().version, seen.version + 1);
+    // A folder that is not beside the new one was chosen by a person and stays.
+    assert.equal((await link('2026/Stary układ', seen.version + 1)).json().version, seen.version + 1);
+    assert.equal((await f.asSzron('GET', `/api/v1/reels/${added.id}`)).json().kdriveFolder.folderId, '73');
   } finally { await f.close(); }
 });
 

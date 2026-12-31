@@ -154,8 +154,9 @@ export function registerPlanRoutes(app: FastifyInstance, dependencies: PlanDepen
     return reply.code(201).send(entry);
   }));
 
-  // The film's folder is named by its parent and its exact name, because Varian's computer sees
-  // names, not kDrive ids. The folder must already be there; nothing is created in kDrive.
+  // The film's folder is given as a parent id and its path below it (`2026/Title`), because Varian's
+  // computer sees names, not kDrive ids. The folder must already be there; nothing is created in
+  // kDrive. A folder linked from somewhere else than beside this one is someone's choice and stays.
   app.put('/api/v1/plan/entries/:id/kdrive-folder', handle(async (request) => {
     const id = uuid((request.params as { id: string }).id, 'id');
     const body = (request.body ?? {}) as Record<string, unknown>;
@@ -169,24 +170,31 @@ export function registerPlanRoutes(app: FastifyInstance, dependencies: PlanDepen
       throw validationError('parentFolderId must be a numeric kDrive id', { field: 'parentFolderId' });
     }
     if (typeof name !== 'string' || name === '' || name.length > 255) throw validationError('name is required', { field: 'name' });
+    const parts = name.split('/');
+    if (parts.length > 3) throw validationError('name is at most three folders deep', { field: 'name' });
     if (!kdrive || !drive) {
       throw new CoreError({ status: 503, code: 'PROVIDER_UNAVAILABLE', retryable: false,
         message: 'kDrive integration is not configured', details: { reason: 'kdrive_not_configured' } });
     }
-    let folderId: string | undefined;
+    let folderId = parentFolderId;
+    let beside: string[] = [];
     try {
-      // NFC: macOS and Windows may spell the same Polish letters differently.
-      folderId = (await drive.listChildren(parentFolderId)).find((child) =>
-        child.type === 'dir' && child.status === 'ok' && child.name.normalize('NFC') === name.normalize('NFC'))?.id;
+      for (const part of parts) {
+        const children = (await drive.listChildren(folderId)).filter((child) => child.type === 'dir' && child.status === 'ok');
+        // NFC: macOS and Windows may spell the same Polish letters differently.
+        const found = children.find((child) => child.name.normalize('NFC') === part.normalize('NFC'));
+        // Also while the computer is still uploading it.
+        if (!found) throw new CoreError({ status: 422, code: 'PROVIDER_RESOURCE_MISSING', message: 'kDrive folder not found' });
+        beside = children.map((child) => child.id);
+        folderId = found.id;
+      }
     } catch (error) {
       if (!(error instanceof KdriveError)) throw error;
       throw new CoreError({ status: 503, code: 'PROVIDER_UNAVAILABLE', retryable: true, message: 'kDrive did not answer',
         details: { provider: 'kdrive', reason: error.failure } });
     }
-    if (!folderId) {
-      // Also while the computer is still uploading it.
-      throw new CoreError({ status: 422, code: 'PROVIDER_RESOURCE_MISSING', message: 'kDrive folder not found' });
-    }
+    const current = (await core.getReel(id)).kdriveFolder;
+    if (current && (current.folderId === folderId || !beside.includes(current.folderId))) return loadEntry(db, id);
     const folder = { driveId: kdrive.driveId, folderId };
     await core.setKdriveFolder(await owner(), id, { operationId, expectedVersion }, { parentFolderId, name }, folder, () => ({ id }));
     return loadEntry(db, id);
