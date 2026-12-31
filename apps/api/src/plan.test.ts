@@ -184,7 +184,7 @@ test('a film folder is linked to its entry by name', async () => {
     assert.equal(linked.statusCode, 200, linked.body);
     assert.equal(linked.json().version, added.version + 1);
     assert.equal((await link('2026-12-31 Film o AI', added.version, operationId)).statusCode, 200);
-    assert.equal((await link('2026-12-31 Film o AI', added.version)).statusCode, 409);
+    assert.equal((await link('2026-12-31 Film o AI, wersja 2', added.version)).statusCode, 409);
 
     const seen = (await f.asSzron('GET', `/api/v1/reels/${added.id}`)).json();
     assert.deepEqual(seen.kdriveFolder, { driveId: '100', folderId: '71' });
