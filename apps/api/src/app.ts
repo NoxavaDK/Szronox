@@ -8,6 +8,7 @@ import { registerAuthRoutes, type AuthRouteDependencies } from './auth/routes.js
 import { registerAiRoutes } from './ai/routes.js';
 import { registerLibraryRoutes } from './ai/library.js';
 import { type CoreDependencies, registerCoreRoutes } from './core/routes.js';
+import type { KdriveClient } from './kdrive/client.js';
 import { registerKdriveRoutes } from './kdrive/routes.js';
 import { registerKdriveUploadRoutes } from './kdrive/upload-routes.js';
 import { registerLiveRoutes } from './live/routes.js';
@@ -70,6 +71,8 @@ export interface BuildAppOptions {
    * half-registered against a missing database.
    */
   core?: CoreDependencies;
+  /** Tests only: kDrive as the plan routes see it. */
+  planKdriveClient?: KdriveClient;
   /**
    * Application readiness. Omitting it means this app is a scaffold, and
    * `/api/v1/ready` says so: a scaffold can never report ready, so a healthy
@@ -119,7 +122,7 @@ export function buildApp(options: BuildAppOptions = {}) {
   if (options.auth) registerAuthRoutes(app, options.auth);
   if (options.core) { registerCoreRoutes(app, options.core); registerAiRoutes(app, options.core); registerLibraryRoutes(app, options.core); registerKdriveRoutes(app, options.core); registerKdriveUploadRoutes(app, options.core); registerLiveRoutes(app, { db: options.core.db, authenticate: options.core.authenticate }); registerStreamRoutes(app, options.core); registerStreamPlanRoutes(app, options.core); }
   if (options.core) registerMonitorRoutes(app, options.core);
-  if (options.core) registerPlanRoutes(app, { db: options.core.db });
+  if (options.core) registerPlanRoutes(app, { db: options.core.db, kdrive: options.core.kdrive ?? null, kdriveClient: options.planKdriveClient });
 
   const webRoot = path.resolve(here, '../../web/dist');
   // Root registration only supplies the reply.sendFile decorator used for the SPA fallback below.

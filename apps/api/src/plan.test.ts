@@ -8,6 +8,7 @@ import { buildApp } from './app.js';
 import { sessionHarness } from './auth/test-support.js';
 import { memoryStorageAdapter } from './core/storage.js';
 import { pgliteDatabase } from './db/client.js';
+import type { KdriveClient } from './kdrive/client.js';
 import { migrate, seedUsers } from './db/migrate.js';
 import { createAccessKey, revokeAccessKey } from './live/key-admin.js';
 import { runAccessKeyCommand } from './runtime/access-key-cli.js';
@@ -16,7 +17,19 @@ const NOXAVA = { id: '11111111-1111-4111-8111-111111111111', name: 'NOXAVA' as c
 const SZRON = { id: '22222222-2222-4222-8222-222222222222', name: 'SZRON' as const };
 const ENTRIES = '/api/v1/plan/entries';
 
-async function fixture() {
+const DRIVE = { driveId: '100', rootFolderId: '200', token: 'test-token' };
+
+/** Two kDrive folders under the films folder "7"; nothing is created or changed. */
+const films: KdriveClient = {
+  getFolder: async () => { throw new Error('not used'); },
+  createFolder: async () => { throw new Error('the plan never creates a folder'); },
+  listChildren: async (parent) => (parent === '7' ? [
+    { id: '71', name: '2026-12-31 Film o AI', parentId: '7', type: 'dir', status: 'ok' },
+    { id: '72', name: '2026-12-31 W koszu', parentId: '7', type: 'dir', status: 'trashed' },
+  ] : []),
+};
+
+async function fixture(kdrive = true) {
   const db = pgliteDatabase(await PGlite.create());
   await migrate(db);
   await seedUsers(db, [NOXAVA, SZRON]);
@@ -27,13 +40,15 @@ async function fixture() {
       db, storage: memoryStorageAdapter(), authenticate: harness.authenticate,
       allowlist: [{ ...NOXAVA, avatarUrl: null }, { ...SZRON, avatarUrl: null }],
       aiAutoDraft: { enabled: true, dailyLimit: 50 },
+      kdrive: kdrive ? DRIVE : null,
     },
+    planKdriveClient: films,
   });
   await app.ready();
   const { id: keyId, secret } = await createAccessKey(db, 'Varian', 'plan');
   const headers = { authorization: `Bearer ${secret}` };
   const session = await harness.issue(SZRON.id);
-  const call = (method: 'GET' | 'POST' | 'PATCH', url: string, payload?: Record<string, unknown>) =>
+  const call = (method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, payload?: Record<string, unknown>) =>
     app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
   const asSzron = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: Record<string, unknown>) =>
     app.inject({ method, url, headers: harness.headers(session, method), ...(payload ? { payload } : {}) });
@@ -150,5 +165,37 @@ test('the key opens nothing else, and nothing else opens the plan', async () => 
     await revokeAccessKey(f.db, f.keyId);
     assert.equal((await f.call('GET', ENTRIES)).statusCode, 401);
     assert.match(await runAccessKeyCommand(f.db, ['create', 'Varian', '--scope', 'plan']), /^created plan key/);
+  } finally { await f.close(); }
+});
+
+test('a film folder is linked to its entry by name', async () => {
+  const f = await fixture();
+  try {
+    const added = await f.add();
+    const link = (name: string, expectedVersion: number, operationId: string = randomUUID()) =>
+      f.call('PUT', `${ENTRIES}/${added.id}/kdrive-folder`, { operationId, expectedVersion, parentFolderId: '7', name });
+
+    assert.equal((await link('2026-12-31 Nie ma', added.version)).statusCode, 422);
+    assert.equal((await link('2026-12-31 W koszu', added.version)).statusCode, 422);
+    const operationId = randomUUID();
+    const linked = await link('2026-12-31 Film o AI', added.version, operationId);
+    assert.equal(linked.statusCode, 200, linked.body);
+    assert.equal(linked.json().version, added.version + 1);
+    assert.equal((await link('2026-12-31 Film o AI', added.version, operationId)).statusCode, 200);
+    assert.equal((await link('2026-12-31 Film o AI', added.version)).statusCode, 409);
+
+    const seen = (await f.asSzron('GET', `/api/v1/reels/${added.id}`)).json();
+    assert.deepEqual(seen.kdriveFolder, { driveId: '100', folderId: '71' });
+    assert.equal(seen.version, added.version + 1);
+  } finally { await f.close(); }
+});
+
+test('without kDrive on the website nothing is linked', async () => {
+  const f = await fixture(false);
+  try {
+    const added = await f.add();
+    const reply = await f.call('PUT', `${ENTRIES}/${added.id}/kdrive-folder`,
+      { operationId: randomUUID(), expectedVersion: added.version, parentFolderId: '7', name: 'x' });
+    assert.equal(reply.statusCode, 503, reply.body);
   } finally { await f.close(); }
 });

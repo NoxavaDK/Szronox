@@ -564,5 +564,6 @@ Migration `0022_plan_key.sql` adds the access-key scope `plan` under the STREAM-
 | GET /plan/entries | `{ items: PlanEntry[] }`: open entries, plus dated ones published in the last 30 days. Undated entries from before the ARCHIVE-01 cutoff are left out. |
 | POST /plan/entries | `{ operationId, reelId, title, format? }`. 201 `PlanEntry`. Never starts an AI run. |
 | PATCH /plan/entries/:id | `{ operationId, expectedVersion, changes }`; only `title`, `status`, `plannedPublicationDate`, `plannedPublicationSlot`. |
+| PUT /plan/entries/:id/kdrive-folder | `{ operationId, expectedVersion, parentFolderId, name }` (requested by Kuba, 31 Dec 2026). Links the live folder of exactly this name under this parent; creates nothing and returns no listing. 422 `PROVIDER_RESOURCE_MISSING` when it is not there (yet), 503 without kDrive. |
 
 No route returns a script, notes, hooks or files (`label` alone may show the chosen hook, headline or captured text of an untitled entry, at most 160 characters), and none deletes.

@@ -3,7 +3,8 @@
  *
  * Only a `plan` access key is accepted, under the STREAM-LIVE-01 device rules (Bearer only, refused
  * with a cookie or an Origin). It can list the plan, add an entry and change an entry's title,
- * status, date and slot. Nothing here returns a script, notes, hooks or files, and nothing deletes.
+ * status, date and slot, or link the entry to the kDrive folder of its finished film. Nothing here
+ * returns a script, notes, hooks, files or a folder listing, and nothing deletes.
  *
  * Writes are recorded as NOXAVA, whose assistant holds the key, and go through CoreRepository, so
  * version checks, idempotency, the cover gate and idea promotion stay the ones the app uses.
@@ -20,12 +21,17 @@ import { CoreError, internalError, validationError } from '../core/errors.js';
 import { type Actor, CoreRepository } from '../core/repository.js';
 import type { Database, Queryable } from '../db/client.js';
 import { authenticateDevice } from '../live/keys.js';
+import { type KdriveClient, KdriveError, httpKdriveClient } from '../kdrive/client.js';
+import type { KdriveConfig } from '../kdrive/config.js';
 import { initialSourceMetadata } from '../source/metadata.js';
 
 export interface PlanDependencies {
   db: Database;
   now?: () => number;
   deviceThrottle?: Throttle;
+  kdrive?: KdriveConfig | null;
+  /** Tests only. */
+  kdriveClient?: KdriveClient;
 }
 
 export const DEFAULT_PLAN_DEVICE_THROTTLE = { limit: 120, windowMs: 60_000 } as const;
@@ -81,6 +87,8 @@ export function registerPlanRoutes(app: FastifyInstance, dependencies: PlanDepen
   const { db } = dependencies;
   const now = dependencies.now ?? (() => Date.now());
   const throttle = dependencies.deviceThrottle ?? createThrottle({ ...DEFAULT_PLAN_DEVICE_THROTTLE, now });
+  const kdrive = dependencies.kdrive ?? null;
+  const drive = kdrive ? dependencies.kdriveClient ?? httpKdriveClient({ driveId: kdrive.driveId, token: kdrive.token }) : null;
   // No capture-draft hook: an entry added here never starts a paid AI run.
   const core = new CoreRepository(db);
 
@@ -144,6 +152,44 @@ export function registerPlanRoutes(app: FastifyInstance, dependencies: PlanDepen
       return loadEntry(tx, reelId);
     });
     return reply.code(201).send(entry);
+  }));
+
+  // The film's folder is named by its parent and its exact name, because Varian's computer sees
+  // names, not kDrive ids. The folder must already be there; nothing is created in kDrive.
+  app.put('/api/v1/plan/entries/:id/kdrive-folder', handle(async (request) => {
+    const id = uuid((request.params as { id: string }).id, 'id');
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const operationId = uuid(body.operationId, 'operationId');
+    const expectedVersion = body.expectedVersion;
+    if (typeof expectedVersion !== 'number' || !Number.isInteger(expectedVersion) || expectedVersion < 1) {
+      throw validationError('expectedVersion must be a positive integer', { field: 'expectedVersion' });
+    }
+    const { parentFolderId, name } = body;
+    if (typeof parentFolderId !== 'string' || !/^\d{1,20}$/.test(parentFolderId)) {
+      throw validationError('parentFolderId must be a numeric kDrive id', { field: 'parentFolderId' });
+    }
+    if (typeof name !== 'string' || name === '' || name.length > 255) throw validationError('name is required', { field: 'name' });
+    if (!kdrive || !drive) {
+      throw new CoreError({ status: 503, code: 'PROVIDER_UNAVAILABLE', retryable: false,
+        message: 'kDrive integration is not configured', details: { reason: 'kdrive_not_configured' } });
+    }
+    let folderId: string | undefined;
+    try {
+      // NFC: macOS and Windows may spell the same Polish letters differently.
+      folderId = (await drive.listChildren(parentFolderId)).find((child) =>
+        child.type === 'dir' && child.status === 'ok' && child.name.normalize('NFC') === name.normalize('NFC'))?.id;
+    } catch (error) {
+      if (!(error instanceof KdriveError)) throw error;
+      throw new CoreError({ status: 503, code: 'PROVIDER_UNAVAILABLE', retryable: true, message: 'kDrive did not answer',
+        details: { provider: 'kdrive', reason: error.failure } });
+    }
+    if (!folderId) {
+      // Also while the computer is still uploading it.
+      throw new CoreError({ status: 422, code: 'PROVIDER_RESOURCE_MISSING', message: 'kDrive folder not found' });
+    }
+    const folder = { driveId: kdrive.driveId, folderId };
+    await core.setKdriveFolder(await owner(), id, { operationId, expectedVersion }, { parentFolderId, name }, folder, () => ({ id }));
+    return loadEntry(db, id);
   }));
 
   app.patch('/api/v1/plan/entries/:id', handle(async (request) => {
