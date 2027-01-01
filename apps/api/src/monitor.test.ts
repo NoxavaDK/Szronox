@@ -133,6 +133,9 @@ test('monitor keys are isolated to collect routes; cookies and Origin are refuse
     assert.equal((await f.app.inject({ method: 'GET', url: '/api/v1/reels', headers: f.bearer })).statusCode, 401);
     assert.equal((await f.app.inject({ method: 'GET', url: '/api/v1/monitor/sources', headers: f.bearer })).statusCode, 401);
     assert.equal((await f.app.inject({ method: 'POST', url: '/api/v1/monitor/collect/runs', headers: f.liveBearer, payload: { runId: randomUUID() } })).statusCode, 401);
+    // The collector may read a day's report (404 while there is none); no other key may.
+    assert.equal((await f.app.inject({ method: 'GET', url: '/api/v1/monitor/collect/reports/2000-01-01', headers: f.bearer })).statusCode, 404);
+    assert.equal((await f.app.inject({ method: 'GET', url: '/api/v1/monitor/collect/reports/2000-01-01', headers: f.liveBearer })).statusCode, 401);
     const cli = await runAccessKeyCommand(f.db, ['create', 'New monitor', '--scope', 'monitor_collect']);
     assert.match(cli, /^created monitor_collect key /);
     assert.match(await runAccessKeyCommand(f.db, ['create', 'Legacy key']), /^created live_feed key /);

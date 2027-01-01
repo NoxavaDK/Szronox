@@ -164,6 +164,12 @@ export function registerMonitorRoutes(app: FastifyInstance, dependencies: Monito
     return repository.listCollectSources(limit);
   }));
 
+  // The collector reads back the report of its own run, so the PC that ran it can pass the ideas on.
+  app.get('/api/v1/monitor/collect/reports/:date', handle(async (request) => {
+    await device(request);
+    return repository.getReport(requireDate((request.params as { date: string }).date));
+  }));
+
   app.post('/api/v1/monitor/collect/runs', handle(async (request, reply) => {
     const key = await device(request);
     const body = (request.body ?? {}) as Record<string, unknown>;
